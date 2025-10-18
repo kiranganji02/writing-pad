@@ -3,9 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Multi-Page Smooth Sketchpad (A4)</title>
-    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
-    <!-- Load jsPDF library for PDF generation --><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <title>Kiran's High-Res Sketchpad</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load jsPDF library for PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     
     <script>
         // Tailwind configuration setup
@@ -28,22 +30,66 @@
             font-family: 'Inter', sans-serif;
             background-color: #f3f4f6;
             display: flex;
-            justify-content: center;
+            flex-direction: column;
             align-items: center;
             min-height: 100vh;
             padding: 20px;
         }
 
-        /* The drawing-area container enforces the A4 aspect ratio using padding trick */
+        /* Main application container for desktop layout (sidebar + canvas) */
+        .main-app-layout {
+            display: flex;
+            flex-direction: column; /* Default stack on mobile */
+            width: 100%;
+            max-width: 1200px; /* Max width for the entire app */
+            margin-top: 20px;
+        }
+        
+        /* Desktop layout: Control panel on left, canvas on right */
+        @media (min-width: 1024px) {
+            .main-app-layout {
+                flex-direction: row; 
+                align-items: flex-start;
+            }
+        }
+
+        /* Control Panel Styles */
+        .control-panel {
+            background-color: white;
+            padding: 20px;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            margin-bottom: 20px; /* Space between panel and canvas on mobile */
+            width: 100%;
+        }
+
+        /* Dedicated space for control panel on desktop */
+        @media (min-width: 1024px) {
+            .control-panel {
+                min-width: 300px; 
+                max-width: 300px;
+                margin-right: 20px;
+                position: sticky; /* Sticky panel for easy access */
+                top: 20px;
+            }
+        }
+
+        /* Canvas Area (A4 Drawing Surface) */
+        .drawing-area-wrapper {
+            flex-grow: 1; /* Takes up remaining space on desktop */
+            width: 100%;
+            /* A4 Ratio is 1:1.414. Height/Width = 1.414.
+               We use padding-top on the inner drawing-area div to maintain ratio. */
+        }
+        
         .drawing-area {
             position: relative;
             width: 100%;
-            /* A4 Ratio is 1:1.414. Height/Width = 1.414 */
             padding-top: 141.4%; 
             background-color: white;
             border: 1px solid #d1d5db;
             box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-            border-radius: 0.75rem; /* rounded-xl */
+            border-radius: 0.75rem; 
         }
 
         /* The canvas is positioned absolutely inside the ratio container */
@@ -54,16 +100,9 @@
             width: 100%;
             height: 100%;
             cursor: crosshair;
-            touch-action: none; /* Prevent scrolling/zooming while drawing */
+            touch-action: none; 
             background-color: white;
             border-radius: 0.75rem;
-        }
-
-        /* Responsive container width */
-        .sketchpad-container {
-            width: 100%;
-            max-width: 650px; /* Max width slightly wider than A4 width, but canvas itself is higher res */
-            margin: auto;
         }
 
         .disabled-button {
@@ -74,84 +113,101 @@
 </head>
 <body class="selection:bg-primary-blue selection:text-white">
 
-    <div class="sketchpad-container bg-white p-6 rounded-xl shadow-2xl">
-        <h1 class="text-3xl font-extrabold text-gray-900 mb-6 text-center">
-            <span class="text-primary-blue">Smooth</span> Sketchpad (A4, High-Res)
+    <!-- Custom Title Bar -->
+    <div class="w-full max-w-7xl mb-4 text-center">
+        <h1 class="text-4xl font-black text-gray-900 tracking-wider">
+            <span class="text-accent-red">kiran</span> ne banaya hai
         </h1>
+    </div>
 
-        <!-- Controls Section --><div class="flex flex-col gap-4 mb-6 p-4 bg-gray-50 rounded-lg border border-gray-100">
+    <div class="main-app-layout">
+        
+        <!-- === LEFT/TOP CONTROL PANEL (SLIDE BAR) === -->
+        <div class="control-panel">
             
-            <!-- Page Navigation and Management --><div class="flex flex-wrap justify-center items-center gap-3">
-                <button id="prevPageButton" class="px-3 py-1 bg-gray-200 text-gray-700 font-semibold rounded-lg shadow-sm hover:bg-gray-300 transition duration-150 ease-in-out">
-                    &larr; Previous Page
+            <!-- Download and Add Page -->
+            <div class="flex flex-col gap-3 mb-6 p-4 bg-primary-blue/10 rounded-lg border border-primary-blue/20">
+                <button id="downloadButton" class="px-4 py-2 bg-primary-blue text-white font-bold rounded-lg shadow-md hover:bg-blue-600 transition duration-150 ease-in-out">
+                    Download Document...
                 </button>
-                
-                <span id="pageIndicator" class="text-lg font-bold text-gray-800 w-24 text-center">1 / 1</span>
-                
-                <button id="nextPageButton" class="px-3 py-1 bg-gray-200 text-gray-700 font-semibold rounded-lg shadow-sm hover:bg-gray-300 transition duration-150 ease-in-out">
-                    Next Page &rarr;
-                </button>
-
-                <button id="addPageButton" class="w-full sm:w-auto px-4 py-2 bg-accent-green text-white font-semibold rounded-lg shadow-md hover:bg-green-600 transition duration-150 ease-in-out">
+                <button id="addPageButton" class="px-4 py-2 bg-accent-green text-white font-bold rounded-lg shadow-md hover:bg-green-600 transition duration-150 ease-in-out">
                     + Add New Page
                 </button>
             </div>
 
-            <hr class="border-gray-200">
-
-            <!-- Drawing Tools --><div class="flex flex-wrap justify-center gap-4">
+            <!-- Page Navigation -->
+            <h3 class="text-xl font-bold text-gray-800 mb-3 border-b pb-2">Navigation</h3>
+            <div class="flex justify-between items-center gap-3 mb-6">
+                <button id="prevPageButton" class="flex-1 px-3 py-1 bg-gray-200 text-gray-700 font-semibold rounded-lg shadow-sm hover:bg-gray-300 transition duration-150 ease-in-out disabled:opacity-50" disabled>
+                    &larr; Prev
+                </button>
                 
-                <!-- Pen Type Selector (Now with Emojis!) --><div class="flex items-center space-x-2">
-                    <label for="penSelector" class="text-sm font-medium text-gray-700 whitespace-nowrap">Pen Type:</label>
-                    <select id="penSelector" class="form-select border-gray-300 rounded-lg shadow-sm focus:border-primary-blue focus:ring focus:ring-primary-blue focus:ring-opacity-50 h-10 px-3 py-1">
-                        <option value="pen">✏️ Pen</option>
+                <span id="pageIndicator" class="text-lg font-bold text-gray-800 w-20 text-center flex-shrink-0">1 / 1</span>
+                
+                <button id="nextPageButton" class="flex-1 px-3 py-1 bg-gray-200 text-gray-700 font-semibold rounded-lg shadow-sm hover:bg-gray-300 transition duration-150 ease-in-out disabled:opacity-50" disabled>
+                    Next &rarr;
+                </button>
+            </div>
+            
+            <!-- TOOLS SECTION -->
+            <h3 class="text-xl font-bold text-gray-800 mb-3 border-b pb-2">TOOLS</h3>
+            <div class="flex flex-col gap-4">
+                
+                <!-- Pen Type Selector -->
+                <div class="flex flex-col space-y-2">
+                    <label for="penSelector" class="text-sm font-medium text-gray-700">Tool Type:</label>
+                    <select id="penSelector" class="form-select border-gray-300 rounded-lg shadow-sm focus:border-primary-blue focus:ring focus:ring-primary-blue focus:ring-opacity-50 h-10 px-3 py-1 text-base">
+                        <option value="pen">✏️ Pencil</option>
                         <option value="ballpen">🖊️ Ball Pen</option>
+                        <option value="gelpen">🖋️ Gel Pen</option>
+                        <option value="inkpen">✒️ Ink Pen</option>
                         <option value="highlighter">🖍️ Highlighter</option>
+                        <option value="shining">✨ Shining Pen</option>
                         <option value="eraser">🧼 Eraser</option>
                     </select>
                 </div>
                 
-                <!-- Color Picker --><div class="flex items-center space-x-2">
-                    <label for="colorPicker" class="text-sm font-medium text-gray-700">Color:</label>
-                    <input type="color" id="colorPicker" value="#000000" class="h-10 w-10 p-1 border-gray-300 rounded-lg cursor-pointer">
+                <!-- Color Picker -->
+                <div class="flex items-center justify-between">
+                    <label for="colorPicker" class="text-sm font-medium text-gray-700">Pen Color:</label>
+                    <input type="color" id="colorPicker" value="#000000" class="h-10 w-12 p-1 border-gray-300 rounded-lg cursor-pointer">
                 </div>
 
-                <!-- Thickness Slider --><div class="flex items-center space-x-2 w-full sm:w-auto flex-grow max-w-xs">
-                    <label for="thicknessSlider" class="text-sm font-medium text-gray-700 whitespace-nowrap">Thickness (<span id="thicknessValue">10</span>px):</label>
+                <!-- Thickness Slider -->
+                <div class="flex flex-col space-y-2">
+                    <label for="thicknessSlider" class="text-sm font-medium text-gray-700">Size (<span id="thicknessValue">10</span>px):</label>
                     <input type="range" id="thicknessSlider" min="2" max="100" value="10" class="w-full h-2 bg-gray-300 rounded-lg appearance-none cursor-pointer range-lg">
                 </div>
             </div>
 
-            <!-- Action Buttons --><div class="flex flex-wrap justify-center gap-3 mt-2">
-                <button id="clearButton" class="flex-1 px-4 py-2 bg-accent-red text-white font-semibold rounded-lg shadow-md hover:bg-red-600 transition duration-150 ease-in-out">
-                    Clear Current Page
-                </button>
-                
-                <!-- This button now opens the modal --><button id="downloadButton" class="flex-1 px-4 py-2 bg-primary-blue text-white font-semibold rounded-lg shadow-md hover:bg-blue-600 transition duration-150 ease-in-out">
-                    Download...
-                </button>
-            </div>
+            <hr class="border-gray-200 my-6">
+
+            <!-- Clear Button -->
+            <button id="clearButton" class="w-full px-4 py-2 bg-accent-red text-white font-semibold rounded-lg shadow-md hover:bg-red-600 transition duration-150 ease-in-out">
+                Clear Current Page
+            </button>
+
         </div>
         
-        <!-- Loading Indicator (Hidden by default) --><div id="loadingIndicator" class="hidden text-center p-4 bg-yellow-100 text-yellow-800 rounded-lg mb-4 font-semibold">
-            Generating document, please wait...
+        <!-- === RIGHT/BOTTOM DRAWING AREA === -->
+        <div class="drawing-area-wrapper">
+            <div class="drawing-area rounded-xl">
+                <canvas id="drawingCanvas"></canvas>
+            </div>
+            <p class="text-xs text-center text-gray-500 mt-4">
+                The drawing area maintains an A4 aspect ratio (portrait).
+            </p>
         </div>
-
-        <!-- Canvas Area (A4 Drawing Surface) --><div class="drawing-area rounded-xl">
-            <canvas id="drawingCanvas"></canvas>
-        </div>
-
-        <p class="text-xs text-center text-gray-500 mt-4">
-            The drawing area maintains an A4 aspect ratio (portrait).
-        </p>
     </div>
 
-    <!-- Download Options Modal --><div id="downloadModal" class="fixed inset-0 bg-gray-900 bg-opacity-75 hidden z-50 transition-opacity duration-300 items-center justify-center">
+    <!-- Download Options Modal -->
+    <div id="downloadModal" class="fixed inset-0 bg-gray-900 bg-opacity-75 hidden z-50 transition-opacity duration-300 items-center justify-center">
         <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-sm transform transition-all duration-300 opacity-0" id="modalContent">
             <h3 class="text-xl font-bold mb-4 text-gray-800">Download Options</h3>
             
             <div class="space-y-4">
-                <!-- Format Selection --><div>
+                <!-- Format Selection -->
+                <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Select Format:</label>
                     <div class="flex space-x-4">
                         <label class="inline-flex items-center">
@@ -165,7 +221,8 @@
                     </div>
                 </div>
 
-                <!-- Scope Selection --><div>
+                <!-- Scope Selection -->
+                <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">Select Pages:</label>
                     <div class="flex space-x-4">
                         <label class="inline-flex items-center">
@@ -193,7 +250,7 @@
     
     <script>
         // --- GLOBAL STATE & CONFIGURATION ---
-        // Increased resolution for A4 aspect ratio
+        // High resolution for A4 aspect ratio (used for internal canvas size)
         const A4_WIDTH = 1200; 
         const A4_HEIGHT = 1696; 
         let pages = []; 
@@ -235,7 +292,7 @@
             return {
                 dataURL: null, 
                 color: '#000000',
-                thickness: 10, // Default thickness adjusted for higher resolution
+                thickness: 10, 
                 penType: 'pen', 
             };
         }
@@ -287,9 +344,16 @@
 
         /** Applies specific Canvas context settings based on the selected pen type. */
         function applyPenSettings(color, thickness, penType) {
+            // Reset common properties
             ctx.lineJoin = 'round';
             ctx.lineCap = 'round';
             ctx.lineWidth = thickness;
+            ctx.globalAlpha = 1.0;
+            ctx.globalCompositeOperation = 'source-over';
+            // ALWAYS reset shadow when applying new settings
+            ctx.shadowBlur = 0;
+            ctx.shadowColor = 'transparent';
+
             
             switch (penType) {
                 case 'highlighter':
@@ -300,24 +364,31 @@
                     const b = parseInt(hexColor.substring(4, 6), 16);
                     ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.3)`;
                     ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.3)`;
-                    ctx.globalAlpha = 1.0; // Opacity handled by rgba
-                    ctx.globalCompositeOperation = 'source-over'; 
                     break;
+
+                case 'shining':
+                    // Shining Pen: Apply glow effect
+                    ctx.strokeStyle = color;
+                    ctx.fillStyle = color;
+                    ctx.shadowColor = color;
+                    // Blur radius scales with line thickness
+                    ctx.shadowBlur = thickness * 1.5; 
+                    break;
+                    
                 case 'eraser':
                     // Use destination-out to erase existing pixels, revealing the white background.
                     ctx.strokeStyle = '#ffffff'; 
                     ctx.fillStyle = '#ffffff';
-                    ctx.globalAlpha = 1.0;
                     ctx.globalCompositeOperation = 'destination-out';
                     break;
-                case 'pen':
-                case 'ballpen': // Ballpen uses the same drawing settings as the standard pen
+                
+                case 'pen': // Pencil
+                case 'ballpen': // Ball Pen (Standard opaque)
+                case 'gelpen': // Gel Pen (Standard opaque)
+                case 'inkpen': // Ink Pen (Standard opaque)
                 default:
-                    // Opaque, standard pen
                     ctx.strokeStyle = color;
                     ctx.fillStyle = color;
-                    ctx.globalAlpha = 1.0;
-                    ctx.globalCompositeOperation = 'source-over';
                     break;
             }
         }
@@ -358,7 +429,7 @@
             nextButton.classList.toggle('disabled-button', nextButton.disabled);
         }
 
-        // --- DRAWING LOGIC (Modified for Smoothing) ---
+        // --- DRAWING LOGIC (Using Smoothing) ---
 
         /** Gets the touch or mouse coordinates relative to the canvas. */
         function getCoordinates(e) {
