@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Page Smooth Sketchpad (A4)</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load jsPDF library for PDF generation --><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <script>
+        // Tailwind configuration setup
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-blue': '#3b82f6',
+                        'accent-red': '#ef4444',
+                        'accent-green': '#10b981',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom styles for the drawing application */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        /* The drawing-area container enforces the A4 aspect ratio using padding trick */
+        .drawing-area {
+            position: relative;
+            width: 100%;
+            /* A4 Ratio is 1:1.414. Height/Width = 1.414 */
+            padding-top: 141.4%; 
+            background-color: white;
+            border: 1px solid #d1d5db;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            border-radius: 0.75rem; /* rounded-xl */
+        }
+
+        /* The canvas is positioned absolutely inside the ratio container */
+        #drawingCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+            touch-action: none; /* Prevent scrolling/zooming while drawing */
+            background-color: white;
+            border-radius: 0.75rem;
+        }
+
+        /* Responsive container width */
+        .sketchpad-container {
+            width: 100%;
+            max-width: 650px; /* Max width slightly wider than A4 width, but canvas itself is higher res */
+            margin: auto;
+        }
+
+        .disabled-button {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body class="selection:bg-primary-blue selection:text-white">
+
+    <div class="sketchpad-container bg-white p-6 rounded-xl shadow-2xl">
+        <h1 class="text-3xl font-extrabold text-gray-900 mb-6 text-center">
+            <span class="text-primary-blue">Smooth</span> Sketchpad (A4, High-Res)
+        </h1>
+
+        <!-- Controls Section --><div class="flex flex-col gap-4 mb-6 p-4 bg-gray-50 rounded-lg border border-gray-100">
+            
+            <!-- Page Navigation and Management --><div class="flex flex-wrap justify-center items-center gap-3">
+                <button id="prevPageButton" class="px-3 py-1 bg-gray-200 text-gray-700 font-semibold rounded-lg shadow-sm hover:bg-gray-300 transition duration-150 ease-in-out">
+                    &larr; Previous Page
+                </button>
+                
+                <span id="pageIndicator" class="text-lg font-bold text-gray-800 w-24 text-center">1 / 1</span>
+                
+                <button id="nextPageButton" class="px-3 py-1 bg-gray-200 text-gray-700 font-semibold rounded-lg shadow-sm hover:bg-gray-300 transition duration-150 ease-in-out">
+                    Next Page &rarr;
+                </button>
+
+                <button id="addPageButton" class="w-full sm:w-auto px-4 py-2 bg-accent-green text-white font-semibold rounded-lg shadow-md hover:bg-green-600 transition duration-150 ease-in-out">
+                    + Add New Page
+                </button>
+            </div>
+
+            <hr class="border-gray-200">
+
+            <!-- Drawing Tools --><div class="flex flex-wrap justify-center gap-4">
+                
+                <!-- Pen Type Selector (Now with Emojis!) --><div class="flex items-center space-x-2">
+                    <label for="penSelector" class="text-sm font-medium text-gray-700 whitespace-nowrap">Pen Type:</label>
+                    <select id="penSelector" class="form-select border-gray-300 rounded-lg shadow-sm focus:border-primary-blue focus:ring focus:ring-primary-blue focus:ring-opacity-50 h-10 px-3 py-1">
+                        <option value="pen">✏️ Pen</option>
+                        <option value="ballpen">🖊️ Ball Pen</option>
+                        <option value="highlighter">🖍️ Highlighter</option>
+                        <option value="eraser">🧼 Eraser</option>
+                    </select>
+                </div>
+                
+                <!-- Color Picker --><div class="flex items-center space-x-2">
+                    <label for="colorPicker" class="text-sm font-medium text-gray-700">Color:</label>
+                    <input type="color" id="colorPicker" value="#000000" class="h-10 w-10 p-1 border-gray-300 rounded-lg cursor-pointer">
+                </div>
+
+                <!-- Thickness Slider --><div class="flex items-center space-x-2 w-full sm:w-auto flex-grow max-w-xs">
+                    <label for="thicknessSlider" class="text-sm font-medium text-gray-700 whitespace-nowrap">Thickness (<span id="thicknessValue">10</span>px):</label>
+                    <input type="range" id="thicknessSlider" min="2" max="100" value="10" class="w-full h-2 bg-gray-300 rounded-lg appearance-none cursor-pointer range-lg">
+                </div>
+            </div>
+
+            <!-- Action Buttons --><div class="flex flex-wrap justify-center gap-3 mt-2">
+                <button id="clearButton" class="flex-1 px-4 py-2 bg-accent-red text-white font-semibold rounded-lg shadow-md hover:bg-red-600 transition duration-150 ease-in-out">
+                    Clear Current Page
+                </button>
+                
+                <!-- This button now opens the modal --><button id="downloadButton" class="flex-1 px-4 py-2 bg-primary-blue text-white font-semibold rounded-lg shadow-md hover:bg-blue-600 transition duration-150 ease-in-out">
+                    Download...
+                </button>
+            </div>
+        </div>
+        
+        <!-- Loading Indicator (Hidden by default) --><div id="loadingIndicator" class="hidden text-center p-4 bg-yellow-100 text-yellow-800 rounded-lg mb-4 font-semibold">
+            Generating document, please wait...
+        </div>
+
+        <!-- Canvas Area (A4 Drawing Surface) --><div class="drawing-area rounded-xl">
+            <canvas id="drawingCanvas"></canvas>
+        </div>
+
+        <p class="text-xs text-center text-gray-500 mt-4">
+            The drawing area maintains an A4 aspect ratio (portrait).
+        </p>
+    </div>
+
+    <!-- Download Options Modal --><div id="downloadModal" class="fixed inset-0 bg-gray-900 bg-opacity-75 hidden z-50 transition-opacity duration-300 items-center justify-center">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-sm transform transition-all duration-300 opacity-0" id="modalContent">
+            <h3 class="text-xl font-bold mb-4 text-gray-800">Download Options</h3>
+            
+            <div class="space-y-4">
+                <!-- Format Selection --><div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Select Format:</label>
+                    <div class="flex space-x-4">
+                        <label class="inline-flex items-center">
+                            <input type="radio" name="downloadFormat" value="png" checked class="form-radio text-primary-blue h-4 w-4 border-gray-300 rounded-full focus:ring-primary-blue">
+                            <span class="ml-2 text-gray-700">PNG (Image)</span>
+                        </label>
+                        <label class="inline-flex items-center">
+                            <input type="radio" name="downloadFormat" value="pdf" class="form-radio text-primary-blue h-4 w-4 border-gray-300 rounded-full focus:ring-primary-blue">
+                            <span class="ml-2 text-gray-700">PDF (Document)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Scope Selection --><div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Select Pages:</label>
+                    <div class="flex space-x-4">
+                        <label class="inline-flex items-center">
+                            <input type="radio" name="downloadScope" value="current" checked class="form-radio text-primary-blue h-4 w-4 border-gray-300 rounded-full focus:ring-primary-blue">
+                            <span class="ml-2 text-gray-700">Current Page</span>
+                        </label>
+                        <label class="inline-flex items-center">
+                            <input type="radio" name="downloadScope" value="all" class="form-radio text-primary-blue h-4 w-4 border-gray-300 rounded-full focus:ring-primary-blue">
+                            <span class="ml-2 text-gray-700">All Pages (<span id="allPagesCount"></span>)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-3 mt-6">
+                <button id="cancelDownloadButton" class="px-4 py-2 text-sm font-semibold rounded-lg bg-gray-200 text-gray-700 hover:bg-gray-300 transition duration-150">
+                    Cancel
+                </button>
+                <button id="confirmDownloadButton" class="px-4 py-2 text-sm font-semibold rounded-lg bg-primary-blue text-white hover:bg-blue-600 transition duration-150">
+                    Download
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // --- GLOBAL STATE & CONFIGURATION ---
+        // Increased resolution for A4 aspect ratio
+        const A4_WIDTH = 1200; 
+        const A4_HEIGHT = 1696; 
+        let pages = []; 
+        let currentPageIndex = 0;
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+        let prevX = 0; 
+        let prevY = 0; 
+        const { jsPDF } = window.jspdf;
+
+        // --- DOM Elements ---
+        const canvas = document.getElementById('drawingCanvas');
+        const ctx = canvas.getContext('2d');
+        const penSelector = document.getElementById('penSelector');
+        const colorPicker = document.getElementById('colorPicker');
+        const thicknessSlider = document.getElementById('thicknessSlider');
+        const thicknessValue = document.getElementById('thicknessValue');
+        const clearButton = document.getElementById('clearButton');
+        const downloadButton = document.getElementById('downloadButton');
+        const prevButton = document.getElementById('prevPageButton');
+        const nextButton = document.getElementById('nextPageButton');
+        const addPageButton = document.getElementById('addPageButton');
+        const pageIndicator = document.getElementById('pageIndicator');
+
+        // Modal Elements
+        const downloadModal = document.getElementById('downloadModal');
+        const modalContent = document.getElementById('modalContent');
+        const confirmDownloadButton = document.getElementById('confirmDownloadButton');
+        const cancelDownloadButton = document.getElementById('cancelDownloadButton');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const allPagesCountSpan = document.getElementById('allPagesCount');
+
+
+        // --- CORE PAGE MANAGEMENT FUNCTIONS ---
+
+        /** Creates a new blank page object with default settings. */
+        function initializePage() {
+            return {
+                dataURL: null, 
+                color: '#000000',
+                thickness: 10, // Default thickness adjusted for higher resolution
+                penType: 'pen', 
+            };
+        }
+
+        /** Saves the current canvas drawing and tool settings to the pages array. */
+        function saveCurrentPage() {
+            if (pages.length === 0) return;
+            pages[currentPageIndex].dataURL = canvas.toDataURL('image/png');
+            pages[currentPageIndex].color = colorPicker.value;
+            pages[currentPageIndex].thickness = parseInt(thicknessSlider.value);
+            pages[currentPageIndex].penType = penSelector.value;
+        }
+
+        /** Clears the visual canvas and loads the state for a new page index. */
+        function loadPage(index) {
+            if (index < 0 || index >= pages.length) return;
+
+            currentPageIndex = index;
+            const page = pages[currentPageIndex];
+
+            // 1. Update Controls
+            colorPicker.value = page.color;
+            thicknessSlider.value = page.thickness;
+            penSelector.value = page.penType;
+            thicknessValue.textContent = page.thickness;
+            
+            // 2. Update Canvas context settings
+            applyPenSettings(page.color, page.thickness, page.penType);
+            
+            // 3. Clear canvas and load drawing data
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            // Fill the canvas with a white background before drawing the saved content
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            if (page.dataURL) {
+                const img = new Image();
+                img.onload = () => {
+                    // Restore previous pen settings before drawing the image data
+                    applyPenSettings(page.color, page.thickness, page.penType); 
+                    ctx.drawImage(img, 0, 0, A4_WIDTH, A4_HEIGHT);
+                };
+                img.src = page.dataURL;
+            }
+
+            // 4. Update UI indicator and button states
+            updatePageControls();
+        }
+
+        /** Applies specific Canvas context settings based on the selected pen type. */
+        function applyPenSettings(color, thickness, penType) {
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = thickness;
+            
+            switch (penType) {
+                case 'highlighter':
+                    // Semi-transparent color
+                    const hexColor = color.replace('#', '');
+                    const r = parseInt(hexColor.substring(0, 2), 16);
+                    const g = parseInt(hexColor.substring(2, 4), 16);
+                    const b = parseInt(hexColor.substring(4, 6), 16);
+                    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.3)`;
+                    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.3)`;
+                    ctx.globalAlpha = 1.0; // Opacity handled by rgba
+                    ctx.globalCompositeOperation = 'source-over'; 
+                    break;
+                case 'eraser':
+                    // Use destination-out to erase existing pixels, revealing the white background.
+                    ctx.strokeStyle = '#ffffff'; 
+                    ctx.fillStyle = '#ffffff';
+                    ctx.globalAlpha = 1.0;
+                    ctx.globalCompositeOperation = 'destination-out';
+                    break;
+                case 'pen':
+                case 'ballpen': // Ballpen uses the same drawing settings as the standard pen
+                default:
+                    // Opaque, standard pen
+                    ctx.strokeStyle = color;
+                    ctx.fillStyle = color;
+                    ctx.globalAlpha = 1.0;
+                    ctx.globalCompositeOperation = 'source-over';
+                    break;
+            }
+        }
+
+        /** Adds a new page, switches to it, and updates controls. */
+        function addPage() {
+            saveCurrentPage(); 
+            const newPage = initializePage();
+            pages.push(newPage);
+            loadPage(pages.length - 1);
+        }
+
+        /** Navigates to the previous page. */
+        function goToPrevPage() {
+            if (currentPageIndex > 0) {
+                saveCurrentPage();
+                loadPage(currentPageIndex - 1);
+            }
+        }
+
+        /** Navigates to the next page. */
+        function goToNextPage() {
+            if (currentPageIndex < pages.length - 1) {
+                saveCurrentPage();
+                loadPage(currentPageIndex + 1);
+            }
+        }
+
+        /** Updates the page indicator text and disables/enables navigation buttons. */
+        function updatePageControls() {
+            pageIndicator.textContent = `${currentPageIndex + 1} / ${pages.length}`;
+            allPagesCountSpan.textContent = pages.length;
+            
+            prevButton.disabled = currentPageIndex === 0;
+            prevButton.classList.toggle('disabled-button', prevButton.disabled);
+            
+            nextButton.disabled = currentPageIndex === pages.length - 1;
+            nextButton.classList.toggle('disabled-button', nextButton.disabled);
+        }
+
+        // --- DRAWING LOGIC (Modified for Smoothing) ---
+
+        /** Gets the touch or mouse coordinates relative to the canvas. */
+        function getCoordinates(e) {
+            const rect = canvas.getBoundingClientRect();
+            let clientX, clientY;
+
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else {
+                clientX = e.clientX;
+                clientY = e.clientY;
+            }
+
+            // Scale coordinates to the internal high-resolution canvas size
+            return {
+                x: (clientX - rect.left) * (A4_WIDTH / rect.width),
+                y: (clientY - rect.top) * (A4_HEIGHT / rect.height)
+            };
+        }
+
+        /** Starts the drawing path. */
+        function startDrawing(e) {
+            e.preventDefault(); 
+            isDrawing = true;
+            
+            // Apply current settings before starting the stroke
+            applyPenSettings(colorPicker.value, parseInt(thicknessSlider.value), penSelector.value);
+            
+            const coords = getCoordinates(e);
+            [lastX, lastY] = [coords.x, coords.y];
+            [prevX, prevY] = [lastX, lastY]; 
+            
+            // Draw a dot for a simple click/tap
+            ctx.beginPath();
+            ctx.arc(lastX, lastY, ctx.lineWidth / 2, 0, Math.PI * 2);
+            ctx.fill();
+            saveCurrentPage();
+        }
+
+        /** Draws a line segment using quadratic curves for smoothing. */
+        function draw(e) {
+            if (!isDrawing) return;
+            e.preventDefault(); 
+
+            const coords = getCoordinates(e);
+            const currentX = coords.x;
+            const currentY = coords.y;
+
+            // Calculate midpoint for quadratic curve end point
+            const midX = (lastX + currentX) / 2;
+            const midY = (lastY + currentY) / 2;
+            
+            ctx.beginPath();
+            ctx.moveTo(prevX, prevY); 
+            ctx.quadraticCurveTo(lastX, lastY, midX, midY); 
+            ctx.stroke();
+
+            // Update coordinates for next segment
+            [prevX, prevY] = [lastX, lastY];
+            [lastX, lastY] = [currentX, currentY];
+        }
+
+        /** Stops the drawing process and saves the final stroke to the page data. */
+        function stopDrawing() {
+            if (isDrawing) {
+                isDrawing = false;
+                saveCurrentPage(); 
+            }
+        }
+
+        /** Clears the current page's drawing (removes dataURL) and visual canvas. */
+        function clearCurrentPage() {
+            pages[currentPageIndex].dataURL = null;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            // Re-fill with white to ensure a clean slate
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            saveCurrentPage(); // Save the cleared state
+        }
+
+
+        // --- DOWNLOAD & MODAL LOGIC ---
+
+        /** Converts the current canvas image to a PNG file and triggers download. */
+        function downloadCurrentPageAsPNG(pageDataURL) {
+            const dataURL = pageDataURL || canvas.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = dataURL;
+            a.download = `sketchpad_page_${currentPageIndex + 1}.png`; 
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        /** Downloads all pages as individual PNG files. */
+        function downloadAllPagesAsPNG() {
+            const downloadNextPage = (i) => {
+                if (i >= pages.length) {
+                    hideLoading();
+                    return;
+                }
+                
+                const page = pages[i];
+                if (page.dataURL) {
+                    const a = document.createElement('a');
+                    a.href = page.dataURL;
+                    a.download = `sketchpad_page_${i + 1}.png`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                }
+                
+                // Use a small timeout to ensure downloads don't block each other
+                setTimeout(() => downloadNextPage(i + 1), 500);
+            };
+
+            downloadNextPage(0);
+        }
+
+        /** Converts the current canvas image to a PDF document and triggers download. */
+        function downloadCurrentPageAsPDF() {
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const imgData = canvas.toDataURL('image/png');
+            const pdfWidth = doc.internal.pageSize.getWidth();
+            const pdfHeight = doc.internal.pageSize.getHeight();
+            
+            // Scale the image down to fit the PDF page while preserving quality
+            doc.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+            doc.save(`sketchpad_page_${currentPageIndex + 1}.pdf`);
+            hideLoading();
+        }
+
+        /** Creates a multi-page PDF containing all saved drawings. */
+        function downloadAllPagesAsPDF() {
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const pdfWidth = doc.internal.pageSize.getWidth();
+            const pdfHeight = doc.internal.pageSize.getHeight();
+
+            let isFirstPage = true;
+
+            pages.forEach((page) => {
+                if (page.dataURL) {
+                    if (!isFirstPage) {
+                        doc.addPage();
+                    }
+                    
+                    doc.addImage(page.dataURL, 'PNG', 0, 0, pdfWidth, pdfHeight);
+                    isFirstPage = false;
+                }
+            });
+
+            doc.save('sketchpad_all_pages.pdf');
+            hideLoading();
+        }
+
+        /** Opens the download options modal. */
+        function openDownloadModal() {
+            saveCurrentPage(); 
+
+            downloadModal.classList.remove('hidden');
+            downloadModal.style.display = 'flex';
+            
+            setTimeout(() => {
+                modalContent.classList.remove('opacity-0');
+                modalContent.classList.remove('scale-95');
+            }, 10);
+        }
+
+        /** Hides the download options modal. */
+        function closeDownloadModal() {
+            modalContent.classList.add('opacity-0');
+            modalContent.classList.add('scale-95');
+
+            setTimeout(() => {
+                downloadModal.style.display = 'none';
+                downloadModal.classList.add('hidden');
+            }, 300);
+        }
+
+        /** Shows the loading indicator. */
+        function showLoading() {
+            loadingIndicator.classList.remove('hidden');
+        }
+
+        /** Hides the loading indicator. */
+        function hideLoading() {
+            loadingIndicator.classList.add('hidden');
+        }
+
+        /** Handles the download request based on modal selections. */
+        function handleDownloadSelection() {
+            closeDownloadModal();
+            
+            const format = document.querySelector('input[name="downloadFormat"]:checked').value;
+            const scope = document.querySelector('input[name="downloadScope"]:checked').value;
+
+            showLoading(); 
+
+            setTimeout(() => {
+                try {
+                    if (format === 'png') {
+                        if (scope === 'current') {
+                            downloadCurrentPageAsPNG();
+                        } else {
+                            downloadAllPagesAsPNG();
+                        }
+                    } else if (format === 'pdf') {
+                        if (scope === 'current') {
+                            downloadCurrentPageAsPDF();
+                        } else {
+                            downloadAllPagesAsPDF();
+                        }
+                    }
+                } catch(e) {
+                    console.error("Download failed:", e);
+                    hideLoading();
+                }
+            }, 100);
+        }
+
+
+        // --- INITIALIZATION & EVENT HANDLERS ---
+
+        /** Sets the internal canvas resolution once. */
+        function initCanvasSize() {
+            canvas.width = A4_WIDTH;
+            canvas.height = A4_HEIGHT;
+        }
+
+        function initSketchpad() {
+            initCanvasSize();
+            
+            // Add initial page and load it
+            pages.push(initializePage());
+            loadPage(0);
+            
+            // Setup resize listener for responsive display
+            window.addEventListener('resize', initCanvasSize);
+
+            // --- Control Listeners ---
+            addPageButton.addEventListener('click', addPage);
+            prevButton.addEventListener('click', goToPrevPage);
+            nextButton.addEventListener('click', goToNextPage);
+            clearButton.addEventListener('click', clearCurrentPage);
+            
+            // Download button now opens the modal
+            downloadButton.addEventListener('click', openDownloadModal); 
+
+            // Modal Listeners
+            cancelDownloadButton.addEventListener('click', closeDownloadModal);
+            confirmDownloadButton.addEventListener('click', handleDownloadSelection);
+            
+            // Update tool properties
+            const updateDrawingSettings = () => {
+                // Save settings to the current page state immediately
+                pages[currentPageIndex].thickness = parseInt(thicknessSlider.value);
+                pages[currentPageIndex].color = colorPicker.value;
+                pages[currentPageIndex].penType = penSelector.value;
+                
+                // Apply settings to the canvas context
+                applyPenSettings(colorPicker.value, parseInt(thicknessSlider.value), penSelector.value);
+                thicknessValue.textContent = thicknessSlider.value;
+            };
+
+            thicknessSlider.addEventListener('input', updateDrawingSettings);
+            colorPicker.addEventListener('input', updateDrawingSettings);
+            penSelector.addEventListener('change', updateDrawingSettings);
+            
+            // --- Drawing Listeners ---
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseout', stopDrawing);
+
+            canvas.addEventListener('touchstart', startDrawing);
+            canvas.addEventListener('touchmove', draw);
+            canvas.addEventListener('touchend', stopDrawing);
+            canvas.addEventListener('touchcancel', stopDrawing);
+        }
+
+        // Call init after the DOM is loaded
+        window.onload = initSketchpad;
+    </script>
+</body>
+</html>
