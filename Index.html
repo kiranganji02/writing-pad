@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GoodNotes PDF Pro</title>
+<style>
+  body {
+    font-family: 'Poppins', sans-serif;
+    margin: 0;
+    background: #f4f6fb;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  header {
+    background: #2f3640;
+    color: white;
+    width: 100%;
+    text-align: center;
+    padding: 10px;
+    font-size: 1.3em;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    background: #fff;
+    border-bottom: 2px solid #dcdde1;
+  }
+
+  button, select, input[type=color] {
+    border: none;
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: #40739e;
+    color: #fff;
+    cursor: pointer;
+    font-size: 0.9em;
+  }
+
+  button:hover {
+    background: #273c75;
+  }
+
+  select, input[type=range], input[type=color] {
+    cursor: pointer;
+  }
+
+  #canvas {
+    background: white;
+    border: 2px solid #ccc;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    margin-top: 10px;
+    cursor: crosshair;
+  }
+
+  textarea {
+    position: absolute;
+    display: none;
+    resize: none;
+    border: 1px solid #888;
+    border-radius: 6px;
+    padding: 5px;
+    font-family: inherit;
+    font-size: 14px;
+  }
+
+  #recordingsList audio {
+    width: 200px;
+    margin: 5px;
+  }
+
+  input[type="file"] {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<header>📝 GoodNotes PDF Pro</header>
+
+<div class="toolbar">
+  <button id="newPage">➕ New Page</button>
+  <select id="pageSelect"></select>
+
+  <button id="drawBtn">✏️ Draw</button>
+  <button id="textBtn">🔤 Text</button>
+
+  <select id="penType">
+    <option value="pencil">✏️ Pencil</option>
+    <option value="marker">🖊️ Marker</option>
+    <option value="highlighter">🖍️ Highlighter</option>
+    <option value="eraser">🧽 Eraser</option>
+  </select>
+
+  <input type="color" id="colorPicker" value="#000000">
+  <input type="range" id="brushSize" min="1" max="25" value="3">
+
+  <button id="clearBtn">🗑️ Clear</button>
+  <button id="saveBtn">💾 Save</button>
+  <button id="exportBtn">📸 Export PNG</button>
+  <button id="pdfExportBtn">📄 Export PDF</button>
+
+  <label for="pdfImport" style="background:#27ae60;">📥 Import PDF</label>
+  <input type="file" id="pdfImport" accept="application/pdf">
+
+  <button id="recordBtn">🎙️ Record</button>
+  <button id="stopRecordBtn" disabled>⏹️ Stop</button>
+  <button id="playBtn" disabled>▶️ Play</button>
+</div>
+
+<canvas id="canvas" width="900" height="500"></canvas>
+<textarea id="textInput"></textarea>
+
+<div id="recordingsList"></div>
+
+<!-- jsPDF (for PDF export) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<!-- pdf.js (for PDF import) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const textInput = document.getElementById("textInput");
+
+const colorPicker = document.getElementById("colorPicker");
+const brushSize = document.getElementById("brushSize");
+const penType = document.getElementById("penType");
+const drawBtn = document.getElementById("drawBtn");
+const textBtn = document.getElementById("textBtn");
+const clearBtn = document.getElementById("clearBtn");
+const saveBtn = document.getElementById("saveBtn");
+const exportBtn = document.getElementById("exportBtn");
+const newPageBtn = document.getElementById("newPage");
+const pageSelect = document.getElementById("pageSelect");
+const pdfExportBtn = document.getElementById("pdfExportBtn");
+const pdfImport = document.getElementById("pdfImport");
+
+const recordBtn = document.getElementById("recordBtn");
+const stopRecordBtn = document.getElementById("stopRecordBtn");
+const playBtn = document.getElementById("playBtn");
+const recordingsList = document.getElementById("recordingsList");
+
+let drawing = false;
+let drawMode = true;
+let notebooks = JSON.parse(localStorage.getItem("goodnotesPDF")) || {};
+let currentPage = "Page 1";
+let audioBlob = null;
+
+/* ---------- INIT ---------- */
+function init() {
+  if (Object.keys(notebooks).length === 0) {
+    notebooks[currentPage] = { img: null, audio: null };
+  }
+  updatePageDropdown();
+  loadPage(currentPage);
+}
+init();
+
+function updatePageDropdown() {
+  pageSelect.innerHTML = "";
+  for (let page in notebooks) {
+    const opt = document.createElement("option");
+    opt.value = page;
+    opt.textContent = page;
+    if (page === currentPage) opt.selected = true;
+    pageSelect.appendChild(opt);
+  }
+}
+
+pageSelect.onchange = () => {
+  savePage(currentPage);
+  currentPage = pageSelect.value;
+  loadPage(currentPage);
+};
+
+newPageBtn.onclick = () => {
+  const pageName = "Page " + (Object.keys(notebooks).length + 1);
+  notebooks[pageName] = { img: null, audio: null };
+  currentPage = pageName;
+  updatePageDropdown();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+};
+
+/* ---------- DRAW / TEXT ---------- */
+drawBtn.onclick = () => drawMode = true;
+textBtn.onclick = () => drawMode = false;
+
+canvas.addEventListener("mousedown", e => {
+  if (drawMode) {
+    drawing = true;
+    ctx.beginPath();
+    ctx.moveTo(e.offsetX, e.offsetY);
+  } else {
+    showTextInput(e.offsetX, e.offsetY);
+  }
+});
+
+canvas.addEventListener("mousemove", e => {
+  if (drawing) {
+    let color = colorPicker.value;
+    let width = brushSize.value;
+    let opacity = 1.0;
+
+    if (penType.value === "marker") width *= 1.5;
+    if (penType.value === "highlighter") opacity = 0.4;
+    if (penType.value === "eraser") color = "#FFFFFF";
+
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = opacity;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.lineTo(e.offsetX, e.offsetY);
+    ctx.stroke();
+  }
+});
+canvas.addEventListener("mouseup", () => {
+  drawing = false;
+  ctx.globalAlpha = 1.0;
+});
+
+function showTextInput(x, y) {
+  textInput.style.left = x + "px";
+  textInput.style.top = y + "px";
+  textInput.value = "";
+  textInput.style.display = "block";
+  textInput.focus();
+}
+
+textInput.addEventListener("blur", () => {
+  const text = textInput.value.trim();
+  if (text) {
+    ctx.font = "16px Poppins";
+    ctx.fillStyle = colorPicker.value;
+    ctx.fillText(text, parseInt(textInput.style.left), parseInt(textInput.style.top) + 16);
+  }
+  textInput.style.display = "none";
+});
+
+/* ---------- SAVE / LOAD / CLEAR ---------- */
+clearBtn.onclick = () => {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  notebooks[currentPage].img = null;
+  saveAll();
+};
+
+saveBtn.onclick = () => {
+  savePage(currentPage);
+  saveAll();
+  alert("✅ Notes saved!");
+};
+
+exportBtn.onclick = () => {
+  const data = canvas.toDataURL("image/png");
+  const a = document.createElement("a");
+  a.href = data;
+  a.download = `${currentPage}.png`;
+  a.click();
+};
+
+function savePage(page) {
+  notebooks[page].img = canvas.toDataURL();
+  if (audioBlob) notebooks[page].audio = URL.createObjectURL(audioBlob);
+}
+
+function loadPage(page) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const data = notebooks[page].img;
+  if (data) {
+    const img = new Image();
+    img.src = data;
+    img.onload = () => ctx.drawImage(img, 0, 0);
+  }
+  if (notebooks[page].audio) loadAudio(notebooks[page].audio);
+}
+
+function saveAll() {
+  localStorage.setItem("goodnotesPDF", JSON.stringify(notebooks));
+}
+
+/* ---------- PDF EXPORT ---------- */
+pdfExportBtn.onclick = async () => {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: "landscape", unit: "px", format: [canvas.width, canvas.height] });
+
+  const pages = Object.keys(notebooks);
+  for (let i = 0; i < pages.length; i++) {
+    const imgData = notebooks[pages[i]].img;
+    if (imgData) {
+      if (i > 0) pdf.addPage();
+      pdf.addImage(imgData, "PNG", 0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  pdf.save("GoodNotes.pdf");
+};
+
+/* ---------- PDF IMPORT ---------- */
+pdfImport.onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const viewport = page.getViewport({ scale: 1.5 });
+    const tempCanvas = document.createElement("canvas");
+    const tempCtx = tempCanvas.getContext("2d");
+    tempCanvas.width = viewport.width;
+    tempCanvas.height = viewport.height;
+
+    await page.render({ canvasContext: tempCtx, viewport }).promise;
+    const imgData = tempCanvas.toDataURL("image/png");
+
+    const pageName = "PDF Page " + i;
+    notebooks[pageName] = { img: imgData, audio: null };
+  }
+  saveAll();
+  updatePageDropdown();
+  alert("📥 PDF imported as editable pages!");
+};
+
+/* ---------- VOICE RECORDING ---------- */
+let mediaRecorder;
+let audioChunks = [];
+
+recordBtn.onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream);
+    audioChunks = [];
+    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+    mediaRecorder.onstop = () => {
+      audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+      const audioURL = URL.createObjectURL(audioBlob);
+      loadAudio(audioURL);
+      playBtn.disabled = false;
+    };
+    mediaRecorder.start();
+    recordBtn.disabled = true;
+    stopRecordBtn.disabled = false;
+  } catch (err) {
+    alert("🎙️ Microphone access denied!");
+  }
+};
+
+stopRecordBtn.onclick = () => {
+  mediaRecorder.stop();
+  recordBtn.disabled = false;
+  stopRecordBtn.disabled = true;
+};
+
+playBtn.onclick = () => {
+  if (audioBlob) {
+    const audio = new Audio(URL.createObjectURL(audioBlob));
+    audio.play();
+  }
+};
+
+function loadAudio(url) {
+  recordingsList.innerHTML = "";
+  const audio = document.createElement("audio");
+  audio.controls = true;
+  audio.src = url;
+  recordingsList.appendChild(audio);
+  playBtn.disabled = false;
+}
+</script>
+</body>
+</html>
